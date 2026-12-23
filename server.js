@@ -366,6 +366,9 @@ io.on('connection', (socket) => {
     socket.on('switch-student-camera', ({ targetStudentId }) => {
         io.to(targetStudentId).emit('request-camera-switch');
     });
+    socket.on('turn-off-student-camera', ({ targetStudentId }) => {
+        io.to(targetStudentId).emit('force-camera-off');
+    });
 
     socket.on('refresh-all-students', ({ roomId }) => {
         if (socket.role !== 'teacher') return;
