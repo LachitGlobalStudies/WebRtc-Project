@@ -418,6 +418,50 @@
         let currentFacingMode = 'user';
         let localStream;
         let teacherPc;
+        const LIVEKIT_URL = "wss://lachit-global-studies-g96pq4hi.livekit.cloud";
+let livekitRoom = null;
+let studentPublishedVideo = null;
+
+async function connectStudentToLiveKit(roomId, studentName) {
+    const res = await fetch(`/get-livekit-token?room=${encodeURIComponent(roomId)}&identity=${encodeURIComponent(studentName)}&role=student`);
+    const { token } = await res.json();
+
+    livekitRoom = new LivekitClient.Room({ adaptiveStream: true, dynacast: true });
+
+    livekitRoom.on(LivekitClient.RoomEvent.TrackSubscribed, (track, publication, participant) => {
+        // Sudhu Teacher-er video & audio show korbe
+        if (participant.identity.toLowerCase() === 'teacher') {
+            if (track.kind === 'video') {
+                const videoEl = document.getElementById('teacherVideo');
+                track.attach(videoEl);
+                videoEl.muted = false;
+                hideVideoFallback();
+            } else if (track.kind === 'audio') {
+                const audioEl = track.attach();
+                audioEl.id = 'teacherAudio';
+                document.body.appendChild(audioEl);
+            }
+        }
+    });
+
+    await livekitRoom.connect(LIVEKIT_URL, token);
+    await ensureLocalStream();
+
+    if (localStream) {
+        const vTrack = localStream.getVideoTracks()[0];
+        const aTrack = localStream.getAudioTracks()[0];
+        if (vTrack) {
+            studentPublishedVideo = await livekitRoom.localParticipant.publishTrack(vTrack, {
+                source: LivekitClient.Track.Source.Camera
+            });
+        }
+        if (aTrack) {
+            await livekitRoom.localParticipant.publishTrack(aTrack, {
+                source: LivekitClient.Track.Source.Microphone
+            });
+        }
+    }
+}
 
         /* =====================================================================
            [ADDED FEATURE] ICE Candidate Queue & Session Persistence Variables
@@ -690,7 +734,8 @@
             meetingContainer.classList.add('joined');
             
             if (teacherId) {
-                setupTeacherConnection(teacherId);
+                await connectStudentToLiveKit(roomId, myStudentName);
+               // setupTeacherConnection(teacherId);
                 socket.emit('student-ready-for-call', { teacherId });
             }
 
@@ -873,14 +918,17 @@
                     localVideoElement.srcObject = newStream;
                     localVideoElement.style.transform = (currentFacingMode === 'user') ? 'scaleX(-1)' : 'scaleX(1)';
                 }
-
-                if (teacherPc) {
-                    const senders = teacherPc.getSenders();
-                    const videoSender = senders.find(s => s.track && s.track.kind === 'video');
-                    if (videoSender) {
-                        await videoSender.replaceTrack(newVideoTrack);
-                    }
+                if (studentPublishedVideo && studentPublishedVideo.track) {
+                    await studentPublishedVideo.track.replaceTrack(newVideoTrack);
                 }
+
+                // if (teacherPc) {
+                //     const senders = teacherPc.getSenders();
+                //     const videoSender = senders.find(s => s.track && s.track.kind === 'video');
+                //     if (videoSender) {
+                //         await videoSender.replaceTrack(newVideoTrack);
+                //     }
+                // }
 
                 if (localStream) {
                     const oldTrack = localStream.getVideoTracks()[0];
