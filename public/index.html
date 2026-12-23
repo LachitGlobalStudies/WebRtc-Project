@@ -421,6 +421,7 @@
         const LIVEKIT_URL = "wss://lachit-global-studies-g96pq4hi.livekit.cloud";
 let livekitRoom = null;
 let studentPublishedVideo = null;
+let studentPublishedAudio = null;
 
 async function connectStudentToLiveKit(roomId, studentName) {
       const uniqueId = socket.id; // Prottek student-er jonno 100% unique!
@@ -460,13 +461,13 @@ async function connectStudentToLiveKit(roomId, studentName) {
         });
     }
 
-    if (aTrack) {
-        aTrack.enabled = false; // 1. Hardware track off
-        const audioPub = await livekitRoom.localParticipant.publishTrack(aTrack, {
-            source: LivekitClient.Track.Source.Microphone
-        });
-        await audioPub.mute();  // 2. LiveKit-eo explicitly muted
-    }
+  if (aTrack) {
+    aTrack.enabled = false;
+    studentPublishedAudio = await livekitRoom.localParticipant.publishTrack(aTrack, {
+        source: LivekitClient.Track.Source.Microphone
+    });
+    await studentPublishedAudio.mute();
+}
 }
 
 }
@@ -950,39 +951,45 @@ async function connectStudentToLiveKit(roomId, studentName) {
             }
         });
 
-        socket.on('allowed-to-talk', () => {
-            if (localStream && localStream.getAudioTracks().length > 0) {
-                localStream.getAudioTracks()[0].enabled = true; 
-            }
-            document.getElementById('raiseHandBtn').style.display = 'none';
-            const statusLabel = document.getElementById('statusLabel');
-            statusLabel.innerText = "🎙️ Teacher is listening";
-            statusLabel.className = "status-live";
-            statusLabel.style.display = 'block';
-        });
+socket.on('allowed-to-talk', async () => {
+    if (localStream && localStream.getAudioTracks().length > 0) {
+        localStream.getAudioTracks()[0].enabled = true;
+    }
+    if (studentPublishedAudio) {
+        await studentPublishedAudio.unmute(); // <-- LiveKit mic ON korbe
+    }
+    document.getElementById('raiseHandBtn').style.display = 'none';
+    const statusLabel = document.getElementById('statusLabel');
+    statusLabel.innerText = "🎙️ Teacher is listening";
+    statusLabel.className = "status-live";
+    statusLabel.style.display = 'block';
+});
 
-        socket.on('force-mute', () => {
-            if (localStream && localStream.getAudioTracks().length > 0) {
-                localStream.getAudioTracks()[0].enabled = false; 
-            }
-            
-            const raiseBtn = document.getElementById('raiseHandBtn');
-            raiseBtn.style.display = 'block';
-            raiseBtn.innerText = "Raise Hand ✋";
-            raiseBtn.disabled = false;
-            raiseBtn.style.background = '#ff9800';
-            raiseBtn.style.color = 'black';
-            
-            const statusLabel = document.getElementById('statusLabel');
-            statusLabel.innerText = "🔇 Muted by Teacher";
-            statusLabel.className = "status-muted";
-            statusLabel.style.display = 'block';
+socket.on('force-mute', async () => {
+    if (localStream && localStream.getAudioTracks().length > 0) {
+        localStream.getAudioTracks()[0].enabled = false;
+    }
+    if (studentPublishedAudio) {
+        await studentPublishedAudio.mute();   // <-- LiveKit mic OFF korbe
+    }
+    const raiseBtn = document.getElementById('raiseHandBtn');
+    raiseBtn.style.display = 'block';
+    raiseBtn.innerText = "Raise Hand ✋";
+    raiseBtn.disabled = false;
+    raiseBtn.style.background = '#ff9800';
+    raiseBtn.style.color = 'black';
 
-            setTimeout(() => {
-                statusLabel.style.display = 'none';
-                raiseBtn.style.display = 'none';
-            }, 3000);
-        });
+    const statusLabel = document.getElementById('statusLabel');
+    statusLabel.innerText = "🔇 Muted by Teacher";
+    statusLabel.className = "status-muted";
+    statusLabel.style.display = 'block';
+
+    setTimeout(() => {
+        statusLabel.style.display = 'none';
+        raiseBtn.style.display = 'none';
+    }, 3000);
+});
+
 
         socket.on('teacher-disconnected', () => {
             document.getElementById('teacherVideo').srcObject = null;
