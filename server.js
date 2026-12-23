@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const { spawn } = require('child_process');
+const { AccessToken } = require('livekit-server-sdk'); // [ADDED] LiveKit SFU SDK
 
 const app = express();
 const http = require('http').createServer(app);
@@ -15,12 +16,49 @@ const io = require('socket.io')(http, {
         methods: ["GET", "POST"]
     },
     maxHttpBufferSize: 1e7, // 10MB Limit
-    pingTimeout: 60000,     // ৬০ সেকেন্ড পর্যন্ত ওয়েট করবে (Render-এর জন্য জরুরি)
-    pingInterval: 25000     // প্রতি ২৫ সেকেন্ডে কানেকশন চেক করবে
+    pingTimeout: 60000,
+    pingInterval: 25000
 });
 
-// উপরে ভেরিয়েবল ডিক্লেয়ারেশনের জায়গায় এটি যোগ করুন:
 const teacherDisconnectTimers = {};
+
+// ==========================================
+// [ADDED] LiveKit SFU Token Generator Route
+// ==========================================
+app.get('/get-livekit-token', async (req, res) => {
+    try {
+        const { room, identity, role } = req.query;
+        if (!room || !identity) {
+            return res.status(400).json({ error: 'room and identity are required' });
+        }
+
+        const apiKey = process.env.LIVEKIT_API_KEY;
+        const apiSecret = process.env.LIVEKIT_API_SECRET;
+        if (!apiKey || !apiSecret) {
+            return res.status(500).json({ error: 'LIVEKIT_API_KEY or LIVEKIT_API_SECRET is missing on server' });
+        }
+
+        const at = new AccessToken(apiKey, apiSecret, {
+            identity: identity,
+            name: identity
+        });
+
+        at.addGrant({
+            roomJoin: true,
+            room: room,
+            canPublish: true,
+            canSubscribe: true,
+            canPublishData: true,
+            roomAdmin: role === 'teacher'
+        });
+
+        const token = await at.toJwt();
+        res.json({ token, url: process.env.LIVEKIT_URL });
+    } catch (err) {
+        console.error('LiveKit Token Error:', err);
+        res.status(500).json({ error: err.message });
+    }
+});
 
 app.get('/get-html-page', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'index.html'));
@@ -30,15 +68,15 @@ app.get('/get-html-page', (req, res) => {
 const roomTeachers = {};
 const roomChatState = {}; 
 const activeStreams = {};
-const pendingStudents = {}; // { roomId: [ { id, name } ] }
-const approvedStudents = {}; // { roomId: Set([studentName]) } -> ট্র্যাক রাখার জন্য
-const socketUserData = {};  // { [socket.id]: { role, roomId, name } }
+const pendingStudents = {};
+const approvedStudents = {};
+const socketUserData = {};
 
 io.on('connection', (socket) => {
-    // Keep-Alive Handler (Render & Mobile NAT timeout প্রতিরোধ করবে)
     socket.on('keep-alive', () => {
         socket.emit('keep-alive-ack');
     });
+
     // Teacher Joins
     socket.on('join-room', ({ roomId, role }) => {
         socket.join(roomId);
@@ -47,7 +85,6 @@ io.on('connection', (socket) => {
         socketUserData[socket.id] = { role, roomId, name: role === 'teacher' ? 'Teacher' : 'Student' };
 
         if (role === 'teacher') {
-            // যদি টিচার ১০ সেকেন্ডের মধ্যে রিকানেক্ট করে, তবে ডিসকানেক্ট টাইমার বাতিল করা
             if (teacherDisconnectTimers[roomId]) {
                 clearTimeout(teacherDisconnectTimers[roomId]);
                 delete teacherDisconnectTimers[roomId];
@@ -101,7 +138,6 @@ io.on('connection', (socket) => {
         }
 
         if (!pendingStudents[roomId]) pendingStudents[roomId] = [];
-        // ডুপ্লিকেট রিকোয়েস্ট রিমুভ করা
         pendingStudents[roomId] = pendingStudents[roomId].filter(s => s.name !== name);
         pendingStudents[roomId].push({ id: socket.id, name });
 
@@ -182,7 +218,7 @@ io.on('connection', (socket) => {
         }
     });
 
-    // Student Signals they are ready with camera & mic
+    // Student Signals ready
     socket.on('student-ready-for-call', ({ teacherId }) => {
         if (teacherId) {
             io.to(teacherId).emit('start-call-with-student', { 
@@ -205,7 +241,7 @@ io.on('connection', (socket) => {
         io.to(studentId).emit('join-rejected', { reason: 'The teacher declined your request to join the class.' });
     });
 
-    // WebRTC Signaling
+    // WebRTC Signaling (kept as fallback)
     socket.on('signal', (data) => {
         socket.to(data.target).emit('signal', {
             sender: socket.id,
@@ -223,7 +259,6 @@ io.on('connection', (socket) => {
         }
 
         const youtubeUrl = `rtmp://a.rtmp.youtube.com/live2/${streamKey}`;
-        
         const ffmpeg = spawn('ffmpeg', [
             '-i', '-',
             '-c:v', 'libx264',
@@ -333,11 +368,10 @@ io.on('connection', (socket) => {
         io.to(targetStudentId).emit('request-camera-switch');
     });
 
-    // Add this right here inside io.on('connection') in server.js:
     socket.on('refresh-all-students', ({ roomId }) => {
         if (socket.role !== 'teacher') return;
         const targetRoom = roomId || socket.roomId;
-        socket.to(targetRoom).emit('', { 
+        socket.to(targetRoom).emit('force-refresh-connection', { 
             teacherId: socket.id 
         });
     });
@@ -360,7 +394,6 @@ io.on('connection', (socket) => {
         if (!currentRoom) return;
 
         if (socket.role === 'teacher') {
-            // সাথে সাথে ডিসকানেক্ট না দেখিয়ে ১২ সেকেন্ড সময় দেওয়া (Auto-reconnect এর জন্য)
             teacherDisconnectTimers[currentRoom] = setTimeout(() => {
                 if (roomTeachers[currentRoom] === socketId) {
                     if (activeStreams[currentRoom]) {
