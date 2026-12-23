@@ -455,11 +455,14 @@ async function connectStudentToLiveKit(roomId, studentName) {
     const vTrack = localStream.getVideoTracks()[0];
     const aTrack = localStream.getAudioTracks()[0];
 
-    if (vTrack) {
-        studentPublishedVideo = await livekitRoom.localParticipant.publishTrack(vTrack, {
-            source: LivekitClient.Track.Source.Camera
-        });
-    }
+     if (vTrack) {
+    vTrack.enabled = false; // 1. Hardware camera off
+    studentPublishedVideo = await livekitRoom.localParticipant.publishTrack(vTrack, {
+        source: LivekitClient.Track.Source.Camera
+    });
+    await studentPublishedVideo.mute(); // 2. LiveKit-eo default OFF
+}
+
 
   if (aTrack) {
     aTrack.enabled = false;
@@ -929,6 +932,7 @@ async function connectStudentToLiveKit(roomId, studentName) {
                 }
                 if (studentPublishedVideo && studentPublishedVideo.track) {
                     await studentPublishedVideo.track.replaceTrack(newVideoTrack);
+                    await studentPublishedVideo.unmute(); // <-- Camera ON kore debe!
                 }
 
                 // if (teacherPc) {
