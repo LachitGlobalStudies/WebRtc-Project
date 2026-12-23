@@ -423,7 +423,10 @@ let livekitRoom = null;
 let studentPublishedVideo = null;
 
 async function connectStudentToLiveKit(roomId, studentName) {
-    const res = await fetch(`/get-livekit-token?room=${encodeURIComponent(roomId)}&identity=${encodeURIComponent(studentName)}&role=student`);
+      const uniqueId = socket.id; // Prottek student-er jonno 100% unique!
+    const res = await fetch(
+        `/get-livekit-token?room=${encodeURIComponent(roomId)}&identity=${encodeURIComponent(uniqueId)}&name=${encodeURIComponent(studentName)}&role=student`
+    );
     const { token } = await res.json();
 
     livekitRoom = new LivekitClient.Room({ adaptiveStream: true, dynacast: true });
