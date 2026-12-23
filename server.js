@@ -27,21 +27,19 @@ const teacherDisconnectTimers = {};
 // ==========================================
 app.get('/get-livekit-token', async (req, res) => {
     try {
-        const { room, identity, role } = req.query;
+        const { room, identity, name, role } = req.query;
         if (!room || !identity) {
             return res.status(400).json({ error: 'room and identity are required' });
         }
 
-        const apiKey = process.env.LIVEKIT_API_KEY;
-        const apiSecret = process.env.LIVEKIT_API_SECRET;
-        if (!apiKey || !apiSecret) {
-            return res.status(500).json({ error: 'LIVEKIT_API_KEY or LIVEKIT_API_SECRET is missing on server' });
-        }
-
-        const at = new AccessToken(apiKey, apiSecret, {
-            identity: identity,
-            name: identity
-        });
+        const at = new AccessToken(
+            process.env.LIVEKIT_API_KEY,
+            process.env.LIVEKIT_API_SECRET,
+            {
+                identity: identity,            // UNIQUE (socket.id)
+                name: name || identity         // DISPLAY NAME (e.g. "Rahul")
+            }
+        );
 
         at.addGrant({
             roomJoin: true,
@@ -59,6 +57,7 @@ app.get('/get-livekit-token', async (req, res) => {
         res.status(500).json({ error: err.message });
     }
 });
+
 
 app.get('/get-html-page', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'index.html'));
