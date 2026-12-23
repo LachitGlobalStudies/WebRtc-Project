@@ -993,6 +993,15 @@ socket.on('force-mute', async () => {
         raiseBtn.style.display = 'none';
     }, 3000);
 });
+        socket.on('force-camera-off', async () => {
+    if (localStream && localStream.getVideoTracks().length > 0) {
+        localStream.getVideoTracks()[0].enabled = false;
+    }
+    if (studentPublishedVideo) {
+        await studentPublishedVideo.mute(); // LiveKit-eo camera OFF kore debe
+    }
+});
+
 
 
         socket.on('teacher-disconnected', () => {
