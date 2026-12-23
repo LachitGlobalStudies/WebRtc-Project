@@ -450,20 +450,25 @@ async function connectStudentToLiveKit(roomId, studentName) {
     await livekitRoom.connect(LIVEKIT_URL, token);
     await ensureLocalStream();
 
-    if (localStream) {
-        const vTrack = localStream.getVideoTracks()[0];
-        const aTrack = localStream.getAudioTracks()[0];
-        if (vTrack) {
-            studentPublishedVideo = await livekitRoom.localParticipant.publishTrack(vTrack, {
-                source: LivekitClient.Track.Source.Camera
-            });
-        }
-        if (aTrack) {
-            await livekitRoom.localParticipant.publishTrack(aTrack, {
-                source: LivekitClient.Track.Source.Microphone
-            });
-        }
+ if (localStream) {
+    const vTrack = localStream.getVideoTracks()[0];
+    const aTrack = localStream.getAudioTracks()[0];
+
+    if (vTrack) {
+        studentPublishedVideo = await livekitRoom.localParticipant.publishTrack(vTrack, {
+            source: LivekitClient.Track.Source.Camera
+        });
     }
+
+    if (aTrack) {
+        aTrack.enabled = false; // 1. Hardware track off
+        const audioPub = await livekitRoom.localParticipant.publishTrack(aTrack, {
+            source: LivekitClient.Track.Source.Microphone
+        });
+        await audioPub.mute();  // 2. LiveKit-eo explicitly muted
+    }
+}
+
 }
 
         /* =====================================================================
