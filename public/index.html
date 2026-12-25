@@ -561,7 +561,14 @@ async function connectStudentToLiveKit(roomId, studentName) {
         async function ensureLocalStream() {
             if (localStream && localStream.active) return localStream;
             try {
-                localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                localStream = await navigator.mediaDevices.getUserMedia({
+                          video: {
+                            width: { ideal: 1280 },
+                            height: { ideal: 720 }
+                          },
+                          audio: true
+                        });
+
             } catch (err) {
                 console.warn("Camera fallback active", err);
                 localStream = createDummyStream();
