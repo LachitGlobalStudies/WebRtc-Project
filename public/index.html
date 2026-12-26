@@ -495,8 +495,14 @@ async function connectStudentToLiveKit(roomId, studentName) {
      if (vTrack) {
     vTrack.enabled = false; // 1. Hardware camera off
     studentPublishedVideo = await livekitRoom.localParticipant.publishTrack(vTrack, {
-        source: LivekitClient.Track.Source.Camera
-    });
+    source: LivekitClient.Track.Source.Camera,
+    simulcast: false,
+    videoEncoding: {
+        maxBitrate: 1_500_000,
+        maxFramerate: 24
+    }
+});
+
     await studentPublishedVideo.mute(); // 2. LiveKit-eo default OFF
 }
 
