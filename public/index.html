@@ -954,50 +954,51 @@ async function connectStudentToLiveKit(roomId, studentName) {
             }
         });
 
-        socket.on('request-camera-switch', async () => {
-            try {
-                if (localStream) {
-                    const oldVideoTrack = localStream.getVideoTracks()[0];
-                    if (oldVideoTrack) oldVideoTrack.stop();
-                }
+      socket.on('request-camera-switch', async () => {
+    try {
+        if (localStream) {
+            const oldVideoTrack = localStream.getVideoTracks()[0];
+            if (oldVideoTrack) oldVideoTrack.stop();
+        }
 
-                currentFacingMode = (currentFacingMode === 'user') ? 'environment' : 'user';
+        currentFacingMode = (currentFacingMode === 'user') ? 'environment' : 'user';
 
-                const newStream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: currentFacingMode },
-                    audio: false 
-                });
-
-                const newVideoTrack = newStream.getVideoTracks()[0];
-                const localVideoElement = document.getElementById('localVideo');
-                if (localVideoElement) {
-                    localVideoElement.srcObject = newStream;
-                    localVideoElement.style.transform = (currentFacingMode === 'user') ? 'scaleX(-1)' : 'scaleX(1)';
-                }
-                if (studentPublishedVideo && studentPublishedVideo.track) {
-                    await studentPublishedVideo.track.replaceTrack(newVideoTrack);
-                    await studentPublishedVideo.unmute(); // <-- Camera ON kore debe!
-                }
-
-                // if (teacherPc) {
-                //     const senders = teacherPc.getSenders();
-                //     const videoSender = senders.find(s => s.track && s.track.kind === 'video');
-                //     if (videoSender) {
-                //         await videoSender.replaceTrack(newVideoTrack);
-                //     }
-                // }
-
-                if (localStream) {
-                    const oldTrack = localStream.getVideoTracks()[0];
-                    if (oldTrack) localStream.removeTrack(oldTrack);
-                    localStream.addTrack(newVideoTrack);
-                }
-            } catch (err) {
-                console.error("Camera switch error:", err);
-                alert("Camera switch failed: " + err.message);
-                currentFacingMode = (currentFacingMode === 'user') ? 'environment' : 'user';
-            }
+        const newStream = await navigator.mediaDevices.getUserMedia({
+            video: {
+                facingMode: currentFacingMode,
+                width: { ideal: 1920, min: 1280 },
+                height: { ideal: 1080, min: 720 }
+            },
+            audio: false 
         });
+
+        const newVideoTrack = newStream.getVideoTracks()[0];
+        if (newVideoTrack.contentHint) {
+            newVideoTrack.contentHint = 'detail'; // Notebook lekha sharp rakhar jonno
+        }
+
+        const localVideoElement = document.getElementById('localVideo');
+        if (localVideoElement) {
+            localVideoElement.srcObject = newStream;
+            localVideoElement.style.transform = (currentFacingMode === 'user') ? 'scaleX(-1)' : 'scaleX(1)';
+        }
+        if (studentPublishedVideo && studentPublishedVideo.track) {
+            await studentPublishedVideo.track.replaceTrack(newVideoTrack);
+            await studentPublishedVideo.unmute();
+        }
+
+        if (localStream) {
+            const oldTrack = localStream.getVideoTracks()[0];
+            if (oldTrack) localStream.removeTrack(oldTrack);
+            localStream.addTrack(newVideoTrack);
+        }
+    } catch (err) {
+        console.error("Camera switch error:", err);
+        alert("Camera switch failed: " + err.message);
+        currentFacingMode = (currentFacingMode === 'user') ? 'environment' : 'user';
+    }
+});
+
 
 socket.on('allowed-to-talk', async () => {
     if (localStream && localStream.getAudioTracks().length > 0) {
